@@ -85,6 +85,17 @@ h1{margin:10px 0 0;font-size:32px;color:var(--navy);line-height:1.25}
 .modecard b{display:block;font-size:20px;color:var(--navy)}
 .modecard small{display:block;margin-top:6px;font-size:15px;color:var(--muted)}
 .sumbox{margin-top:22px;border-radius:18px;background:var(--paper);border:1px solid var(--line);padding:16px 18px;font-weight:600}
+.keypad{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}
+.key-choice{display:flex;align-items:center;justify-content:center;gap:7px;min-width:58px;height:46px;padding:0 13px;border:1.5px solid var(--line);border-radius:14px;background:var(--paper);font-weight:800;color:var(--navy);transition:background .15s,border-color .15s}
+.key-choice small{font-size:12px;font-weight:800;color:var(--muted)}
+.key-choice:hover:not(:disabled){border-color:var(--navy);background:#f8f0df}
+.key-choice.selected{background:var(--navy);border-color:var(--navy);color:#fff}
+.key-choice.selected small{color:#e2e8f0}
+.key-choice.correct{background:var(--greenbg);border-color:var(--green);color:var(--green)}
+.key-choice.correct small{color:var(--green)}
+.key-choice.wrong{background:var(--redbg);border-color:var(--red);color:var(--red)}
+.key-choice.wrong small{color:var(--red)}
+.key-choice:disabled{opacity:1;cursor:default}
 @media(max-width:640px){.home,.pick{padding:22px 16px 6px}.pick{padding-bottom:20px}h1{font-size:27px}.lesson{gap:13px;padding:18px 0}.icon{flex-basis:50px;height:50px}.info b{font-size:17px}.info small{font-size:14px}.card{padding:19px}.q{font-size:19px}.grid{grid-template-columns:repeat(5,1fr)}.top h2{font-size:15px}.modes{grid-template-columns:1fr}}
 </style>
 </head>
@@ -117,6 +128,7 @@ h1{margin:10px 0 0;font-size:32px;color:var(--navy);line-height:1.25}
       <div class="tags"><span class="tag strong" id="qTag"></span><span class="tag" id="topicTag"></span><span class="tag mode" id="modeTag"></span></div>
       <h3 class="q" id="qText"></h3>
       <div class="options" id="options"></div>
+      <div class="keypad" id="choiceKeys" aria-label="Chọn đáp án bằng phím số"></div>
       <div class="fb" id="feedback" hidden></div>
       <div class="nav">
         <button class="btn" id="prevBtn">← Câu trước</button>
@@ -231,8 +243,20 @@ function render(){
     b.disabled = !exam && a!==null;
     const mark = !exam && a!==null ? (j===q.answer ? "  ✓" : j===a ? "  ✕" : "") : "";
     b.append(el("span","letter",L[j]), el("span","",text+mark));
-    b.onclick=()=>{ st.answers[i]=j; save(); render(); };
+    b.onclick=()=>chooseAnswer(j);
     $("options").append(b);
+  });
+  const keyBox=$("choiceKeys"); keyBox.innerHTML="";
+  q.options.forEach((_,j)=>{
+    let cls="key-choice";
+    if(exam && a===j) cls+=" selected";
+    else if(!exam && a!==null && j===q.answer) cls+=" correct";
+    else if(!exam && a===j) cls+=" wrong";
+    const kb=el("button",cls);
+    kb.disabled=!exam && a!==null;
+    kb.append(el("span","",String(j+1)),el("small","",L[j]));
+    kb.onclick=()=>chooseAnswer(j);
+    keyBox.append(kb);
   });
   const fb=$("feedback");
   if(!exam && a!==null){
@@ -283,8 +307,40 @@ function restart(){
 function backToPicker(){ showPicker(); window.scrollTo(0,0); }
 document.querySelectorAll(".modecard").forEach(b=>b.onclick=()=>start(b.dataset.m));
 $("homeBtn").onclick=()=>{ location.hash=""; };
-$("prevBtn").onclick=()=>{ st.current--; save(); render(); };
-$("nextBtn").onclick=()=>{ st.current=(st.current+1)%cur.questions.length; save(); render(); };
+function chooseAnswer(index){
+  if(!cur || !st || !mode) return;
+  const q=cur.questions[st.current];
+  if(!q || index<0 || index>=q.options.length) return;
+  if(mode==="practice" && st.answers[st.current]!==null) return;
+  if(mode==="exam" && st.submitted) return;
+  st.answers[st.current]=index; save(); render();
+}
+function moveQuestion(direction){
+  if(!cur || !st || !mode) return;
+  const n=cur.questions.length, old=st.current;
+  st.current=direction<0 ? Math.max(0,old-1) : (old+1)%n;
+  if(st.current!==old){ save(); render(); }
+}
+$("prevBtn").onclick=()=>moveQuestion(-1);
+$("nextBtn").onclick=()=>moveQuestion(1);
+// Phím tắt: mũi tên trái/phải để chuyển câu; 1–4 để chọn A–D.
+document.addEventListener("keydown",e=>{
+  if($("quiz").hidden || !cur || !st || !mode) return;
+  const target=e.target;
+  if(target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+  if(e.key==="ArrowLeft"){
+    e.preventDefault(); moveQuestion(-1); return;
+  }
+  if(e.key==="ArrowRight"){
+    e.preventDefault(); moveQuestion(1); return;
+  }
+  if(/^[1-4]$/.test(e.key)){
+    const idx=Number(e.key)-1;
+    if(cur.questions[st.current].options.length>idx){
+      e.preventDefault(); chooseAnswer(idx);
+    }
+  }
+});
 $("submitBtn").onclick=()=>{
   const blank=st.answers.filter(a=>a===null).length;
   if(!confirm(blank?`Bạn còn ${blank} câu chưa trả lời. Vẫn nộp bài?`:"Bạn chắc chắn muốn nộp bài?")) return;
