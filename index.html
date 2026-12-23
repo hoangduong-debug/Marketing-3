@@ -30,6 +30,13 @@ h1{margin:10px 0 0;font-size:32px;color:var(--navy);line-height:1.25}
 .chev{flex:0 0 auto;color:var(--navy)}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 22px}
 .top h2{margin:0;font-size:18px;text-align:right;color:var(--navy)}
+.homehead{display:flex;align-items:flex-end;justify-content:space-between;gap:14px}
+.shufwrap{display:flex;align-items:center;gap:10px;margin-bottom:24px;flex:0 0 auto}
+.shuflabel{font-size:14px;font-weight:700;color:var(--muted);text-align:right;line-height:1.2}
+.shufbtn{width:50px;height:50px;border-radius:16px;border:1.5px solid var(--line);background:var(--paper);color:var(--navy);display:grid;place-items:center;transition:background .15s,color .15s}
+.shufbtn:hover{border-color:var(--navy)}
+.shufbtn[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.shufbtn[aria-pressed="true"]+.x{display:none}
 .btn{border:1px solid var(--line);border-radius:16px;padding:12px 18px;font-weight:700;text-align:center}
 .btn:hover:not(:disabled){background:#fffaf188}
 .btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
@@ -104,7 +111,9 @@ h1{margin:10px 0 0;font-size:32px;color:var(--navy);line-height:1.25}
 <section id="home" class="home">
   <div class="eyebrow">ỨNG DỤNG ÔN TẬP · TRẮC NGHIỆM</div>
   <h1>Ngân hàng câu hỏi</h1>
-  <p class="sub">Chọn bài học để bắt đầu ôn tập</p>
+  <div class="homehead"><p class="sub">Chọn bài học để bắt đầu ôn tập</p>
+    <div class="shufwrap"><span class="shuflabel" id="shufLabel">Trộn câu hỏi<br>Tắt</span>
+    <button class="shufbtn" id="shufBtn" type="button" aria-pressed="false" title="Bật/tắt trộn câu hỏi và đáp án" aria-label="Trộn câu hỏi và đáp án"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.5L20 15"/><path d="M20 20v-5h-5"/></svg></button></div></div>
   <div id="lessons"></div>
 </section>
 
@@ -169,6 +178,18 @@ const CHEV = '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill=
 const MODE_NAME = {exam:"Làm bài thi", practice:"Làm từng câu"};
 let cur = null, mode = null, st = null, filter = "all";
 
+const SHKEY = "marketing_shuffle";
+function shuffleOn(){ try{ return localStorage.getItem(SHKEY)==="1"; }catch(e){ return !!window.__shuf; } }
+function setShuffle(v){ window.__shuf=v; try{ localStorage.setItem(SHKEY, v?"1":"0"); }catch(e){} }
+function perm(n){ const a=[...Array(n).keys()]; for(let i=n-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function makeOrder(les){ return perm(les.questions.length).map(q=>({q, o:perm(les.questions[q].options.length)})); }
+// Trả về danh sách câu hỏi theo thứ tự (đã trộn nếu bài làm này có st.order)
+function qs(les,s){
+  if(!s || !s.order || s.order.length!==les.questions.length) return les.questions;
+  return s.order.map(({q,o})=>{ const b=les.questions[q]; return Object.assign({},b,{options:o.map(k=>b.options[k]), answer:o.indexOf(b.answer)}); });
+}
+const Q = () => qs(cur,st);
+function syncShuffleBtn(){ const on=shuffleOn(); $("shufBtn").setAttribute("aria-pressed",on); $("shufLabel").innerHTML="Trộn câu hỏi<br>"+(on?"Bật":"Tắt"); }
 const lkey = (les,m) => KEY + (m==="practice" ? "p_" : "") + les.id;
 const fresh = les => ({current:0, answers:Array(les.questions.length).fill(null), submitted:false});
 function load(les,m){
@@ -181,7 +202,7 @@ function load(les,m){
 function save(){ (cur.mem = cur.mem || {})[mode] = st; try{ localStorage.setItem(lkey(cur,mode), JSON.stringify(st)); }catch(e){} }
 function stats(les, s){
   let correct=0, wrong=0, blank=0;
-  les.questions.forEach((q,i)=>{ const a=s.answers[i]; if(a===null) blank++; else if(a===q.answer) correct++; else wrong++; });
+  qs(les,s).forEach((q,i)=>{ const a=s.answers[i]; if(a===null) blank++; else if(a===q.answer) correct++; else wrong++; });
   return {correct, wrong, blank, score:(correct/les.questions.length*10).toFixed(1)};
 }
 function el(tag, cls, text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e; }
@@ -222,14 +243,15 @@ function showPicker(){
   $("examPill").innerHTML=""; $("practicePill").innerHTML="";
   pills(cur,"exam",$("examPill")); pills(cur,"practice",$("practicePill"));
 }
-function start(m){ mode=m; st=load(cur,m); $("modeView").hidden=true; render(); window.scrollTo(0,0); }
+function start(m){ mode=m; st=load(cur,m);
+  if(shuffleOn() && !st.order && !st.submitted && st.answers.every(a=>a===null)){ st.order=makeOrder(cur); st.current=0; save(); } $("modeView").hidden=true; render(); window.scrollTo(0,0); }
 
 function render(){
   $("modeView").hidden=true;
   const exam = mode==="exam";
   $("quiz").hidden = exam && st.submitted; $("result").hidden = !(exam && st.submitted);
   if(exam && st.submitted) return renderResult();
-  const i=st.current, q=cur.questions[i], n=cur.questions.length, a=st.answers[i];
+  const QL=Q(), i=st.current, q=QL[i], n=QL.length, a=st.answers[i];
   const done=st.answers.filter(x=>x!==null).length, pct=Math.round(done/n*100), r=stats(cur,st);
   $("counter").textContent = exam ? `Câu ${i+1} / ${n} · Đã trả lời ${done}` : `Câu ${i+1} / ${n} · Đúng ${r.correct} · Sai ${r.wrong}`;
   $("percent").textContent=pct+"%"; $("fill").style.width=pct+"%"; $("answered").textContent=done+"/"+n;
@@ -273,7 +295,7 @@ function render(){
   st.answers.forEach((x,k)=>{
     let c="num";
     if(exam){ if(x!==null) c+=" done"; }
-    else if(x!==null) c+= x===cur.questions[k].answer ? " right" : " bad";
+    else if(x!==null) c+= x===QL[k].answer ? " right" : " bad";
     if(k===i) c+=" current";
     const b=el("button",c,k+1);
     b.onclick=()=>{ st.current=k; save(); render(); };
@@ -285,7 +307,7 @@ function renderResult(){
   $("score").textContent=s.score; $("nCorrect").textContent=s.correct; $("nWrong").textContent=s.wrong; $("nBlank").textContent=s.blank;
   document.querySelectorAll("#filters button").forEach(b=>b.classList.toggle("primary",b.dataset.f===filter));
   const list=$("reviewList"); list.innerHTML="";
-  cur.questions.forEach((q,i)=>{
+  Q().forEach((q,i)=>{
     const a=st.answers[i], kind=a===null?"blank":a===q.answer?"correct":"wrong";
     if(filter!=="all" && filter!==kind) return;
     const card=el("article","review");
@@ -302,14 +324,14 @@ function renderResult(){
 }
 function restart(){
   if(!confirm("Xóa câu trả lời của chế độ này và làm lại từ đầu?")) return;
-  st=fresh(cur); filter="all"; save(); render(); window.scrollTo(0,0);
+  st=fresh(cur); if(shuffleOn()) st.order=makeOrder(cur); filter="all"; save(); render(); window.scrollTo(0,0);
 }
 function backToPicker(){ showPicker(); window.scrollTo(0,0); }
 document.querySelectorAll(".modecard").forEach(b=>b.onclick=()=>start(b.dataset.m));
 $("homeBtn").onclick=()=>{ location.hash=""; };
 function chooseAnswer(index){
   if(!cur || !st || !mode) return;
-  const q=cur.questions[st.current];
+  const q=Q()[st.current];
   if(!q || index<0 || index>=q.options.length) return;
   if(mode==="practice" && st.answers[st.current]!==null) return;
   if(mode==="exam" && st.submitted) return;
@@ -336,7 +358,7 @@ document.addEventListener("keydown",e=>{
   }
   if(/^[1-4]$/.test(e.key)){
     const idx=Number(e.key)-1;
-    if(cur.questions[st.current].options.length>idx){
+    if(Q()[st.current].options.length>idx){
       e.preventDefault(); chooseAnswer(idx);
     }
   }
@@ -349,6 +371,8 @@ $("submitBtn").onclick=()=>{
 $("restartBtn").onclick=restart; $("againBtn").onclick=restart;
 $("switchBtn").onclick=backToPicker; $("switchBtn2").onclick=backToPicker;
 $("filters").onclick=e=>{ const b=e.target.closest("[data-f]"); if(b){ filter=b.dataset.f; renderResult(); } };
+$("shufBtn").onclick=()=>{ setShuffle(!shuffleOn()); syncShuffleBtn(); };
+syncShuffleBtn();
 window.addEventListener("hashchange",route);
 route();
 </script>
