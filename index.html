@@ -86,6 +86,10 @@ h1{margin:10px 0 0;font-size:32px;color:var(--navy);line-height:1.25}
 .exp{margin:12px 0 0;font-size:15px;color:#334155}
 .pick{border:1px solid var(--line);border-radius:30px;padding:30px 26px 28px;box-shadow:0 8px 30px rgba(70,55,20,.06)}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:6px}
+.modecard.hardcard{grid-column:1/-1;border-color:#d9a9a4;background:#fbeeea}
+.modecard.hardcard:hover{border-color:var(--red)}
+.modecard.hardcard .icon{background:#f2cfca;color:var(--red)}
+.pill.hard{background:var(--redbg);color:var(--red)}
 .modecard{display:block;text-align:left;background:var(--paper);border:2px solid var(--line);border-radius:22px;padding:22px 20px}
 .modecard:hover{border-color:var(--navy);transform:translateY(-2px)}
 .modecard .icon{width:54px;height:54px;flex-basis:54px;margin-bottom:14px}
@@ -127,6 +131,7 @@ h1{margin:10px 0 0;font-size:32px;color:var(--navy);line-height:1.25}
     <div class="modes">
       <button class="modecard" data-m="exam"><span class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></span><b>Làm bài thi</b><small>Chọn đáp án cho cả bài, nộp bài rồi mới xem điểm và đáp án.</small><span id="examPill"></span></button>
       <button class="modecard" data-m="practice"><span class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></svg></span><b>Làm từng câu</b><small>Chọn xong là biết đúng hay sai ngay, kèm lời giải thích.</small><span id="practicePill"></span></button>
+      <button class="modecard hardcard" data-m="hard"><span class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3.5 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.2 1 2 2 2 0-3-1-5 1-8z"/></svg></span><b>Siêu khó</b><small>Sai 1 câu là quay về câu 1 và đề được trộn lại từ đầu. Làm đúng liền một mạch cả bài mới thắng.</small><span id="hardPill"></span></button>
     </div>
   </section>
 
@@ -175,7 +180,7 @@ const $ = id => document.getElementById(id);
 const L = "ABCD";
 const BOOK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 7C10 5 7 5 3 5v13c4 0 7 0 9 2 2-2 5-2 9-2V5c-4 0-7 0-9 2zv13"/></svg>';
 const CHEV = '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M9 5l7 7-7 7"/></svg>';
-const MODE_NAME = {exam:"Làm bài thi", practice:"Làm từng câu"};
+const MODE_NAME = {exam:"Làm bài thi", practice:"Làm từng câu", hard:"Siêu khó"};
 let cur = null, mode = null, st = null, filter = "all";
 
 const SHKEY = "marketing_shuffle";
@@ -190,7 +195,7 @@ function qs(les,s){
 }
 const Q = () => qs(cur,st);
 function syncShuffleBtn(){ const on=shuffleOn(); $("shufBtn").setAttribute("aria-pressed",on); $("shufLabel").innerHTML="Trộn câu hỏi<br>"+(on?"Bật":"Tắt"); }
-const lkey = (les,m) => KEY + (m==="practice" ? "p_" : "") + les.id;
+const lkey = (les,m) => KEY + (m==="practice" ? "p_" : m==="hard" ? "h_" : "") + les.id;
 const fresh = les => ({current:0, answers:Array(les.questions.length).fill(null), submitted:false});
 function load(les,m){
   try{
@@ -208,6 +213,11 @@ function stats(les, s){
 function el(tag, cls, text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e; }
 function pills(les, m, box){
   const s=load(les,m), n=les.questions.length, done=s.answers.filter(a=>a!==null).length, r=stats(les,s);
+  if(m==="hard"){
+    if(s.won) box.append(el("span","pill hard","Siêu khó · Đã chinh phục 🏆"));
+    else if(s.tries||done) box.append(el("span","pill hard","Siêu khó · Kỷ lục "+Math.max(s.best||0,r.correct)+"/"+n+" · Lần "+((s.tries||0)+1)));
+    return;
+  }
   if(m==="exam"){
     if(s.submitted) box.append(el("span","pill","Thi · Đã nộp "+r.score+"/10"));
     else if(done) box.append(el("span","pill doing","Thi · Đang làm "+done+"/"+n));
@@ -242,8 +252,10 @@ function showPicker(){
   $("modeTitle").textContent=cur.title; $("modeSub").textContent=cur.questions.length+" câu · bạn muốn làm bài theo cách nào?";
   $("examPill").innerHTML=""; $("practicePill").innerHTML="";
   pills(cur,"exam",$("examPill")); pills(cur,"practice",$("practicePill"));
+  $("hardPill").innerHTML=""; pills(cur,"hard",$("hardPill"));
 }
 function start(m){ mode=m; st=load(cur,m);
+  if(m==="hard" && !st.order){ st.order=makeOrder(cur); save(); }
   if(shuffleOn() && !st.order && !st.submitted && st.answers.every(a=>a===null)){ st.order=makeOrder(cur); st.current=0; save(); } $("modeView").hidden=true; render(); window.scrollTo(0,0); }
 
 function render(){
@@ -253,7 +265,7 @@ function render(){
   if(exam && st.submitted) return renderResult();
   const QL=Q(), i=st.current, q=QL[i], n=QL.length, a=st.answers[i];
   const done=st.answers.filter(x=>x!==null).length, pct=Math.round(done/n*100), r=stats(cur,st);
-  $("counter").textContent = exam ? `Câu ${i+1} / ${n} · Đã trả lời ${done}` : `Câu ${i+1} / ${n} · Đúng ${r.correct} · Sai ${r.wrong}`;
+  $("counter").textContent = exam ? `Câu ${i+1} / ${n} · Đã trả lời ${done}` : mode==="hard" ? `Câu ${i+1} / ${n} · Kỷ lục ${Math.max(st.best||0,r.correct)} · Lần ${(st.tries||0)+1}` : `Câu ${i+1} / ${n} · Đúng ${r.correct} · Sai ${r.wrong}`;
   $("percent").textContent=pct+"%"; $("fill").style.width=pct+"%"; $("answered").textContent=done+"/"+n;
   $("qTag").textContent="CÂU "+String(i+1).padStart(2,"0"); $("topicTag").textContent=q.topic; $("modeTag").textContent=MODE_NAME[mode]; $("qText").textContent=q.question;
   $("options").innerHTML="";
@@ -285,12 +297,22 @@ function render(){
     const ok=a===q.answer;
     fb.className="fb "+(ok?"ok":"no"); fb.hidden=false; fb.innerHTML="";
     fb.append(el("b","",ok?"✓ Chính xác!":"✕ Chưa đúng. Đáp án đúng là "+L[q.answer]+"."), document.createTextNode(q.explanation));
+    if(mode==="hard" && st.failed){
+      const note=el("p","exp","Sai 1 câu rồi — bài sẽ quay về câu 1 và được trộn lại từ đầu."); note.style.fontWeight="700"; note.style.marginTop="10px";
+      const rb=el("button","btn primary","Làm lại từ câu 1 ↻"); rb.style.marginTop="10px"; rb.onclick=hardRetry;
+      fb.append(note, rb);
+    }
   }else fb.hidden=true;
-  $("prevBtn").disabled=i===0;
+  $("prevBtn").disabled=i===0||mode==="hard";
   $("nextBtn").textContent=i===n-1?"Đến câu đầu →":"Câu tiếp →";
   $("submitBtn").hidden=!exam;
+  if(mode==="hard"){
+    $("nextBtn").textContent=st.failed?"Làm lại từ câu 1 ↻":"Câu tiếp →";
+    $("nextBtn").disabled=st.failed?false:(a===null||!!st.won||i>=n-1);
+  }
   const sb=$("sumBox");
-  if(!exam && done===n){ sb.hidden=false; sb.textContent=`Bạn đã làm xong cả bài: đúng ${r.correct}/${n} câu (${r.score}/10 điểm).`; } else sb.hidden=true;
+  if(mode==="hard"){ if(st.won){ sb.hidden=false; sb.textContent=`🏆 Chinh phục thành công! Bạn đúng liền một mạch ${n}/${n} câu sau ${(st.tries||0)+1} lần thử.`; } else sb.hidden=true; }
+  else if(!exam && done===n){ sb.hidden=false; sb.textContent=`Bạn đã làm xong cả bài: đúng ${r.correct}/${n} câu (${r.score}/10 điểm).`; } else sb.hidden=true;
   $("grid").innerHTML="";
   st.answers.forEach((x,k)=>{
     let c="num";
@@ -298,7 +320,8 @@ function render(){
     else if(x!==null) c+= x===QL[k].answer ? " right" : " bad";
     if(k===i) c+=" current";
     const b=el("button",c,k+1);
-    b.onclick=()=>{ st.current=k; save(); render(); };
+    b.disabled = mode==="hard";
+    b.onclick=()=>{ if(mode==="hard") return; st.current=k; save(); render(); };
     $("grid").append(b);
   });
 }
@@ -324,7 +347,11 @@ function renderResult(){
 }
 function restart(){
   if(!confirm("Xóa câu trả lời của chế độ này và làm lại từ đầu?")) return;
-  st=fresh(cur); if(shuffleOn()) st.order=makeOrder(cur); filter="all"; save(); render(); window.scrollTo(0,0);
+  st=fresh(cur); if(shuffleOn()||mode==="hard") st.order=makeOrder(cur); filter="all"; save(); render(); window.scrollTo(0,0);
+}
+function hardRetry(){
+  st={...fresh(cur), order:makeOrder(cur), best:Math.max(st.best||0,stats(cur,st).correct), tries:(st.tries||0)+1};
+  save(); render(); window.scrollTo(0,0);
 }
 function backToPicker(){ showPicker(); window.scrollTo(0,0); }
 document.querySelectorAll(".modecard").forEach(b=>b.onclick=()=>start(b.dataset.m));
@@ -333,13 +360,20 @@ function chooseAnswer(index){
   if(!cur || !st || !mode) return;
   const q=Q()[st.current];
   if(!q || index<0 || index>=q.options.length) return;
-  if(mode==="practice" && st.answers[st.current]!==null) return;
+  if((mode==="practice"||mode==="hard") && st.answers[st.current]!==null) return;
   if(mode==="exam" && st.submitted) return;
-  st.answers[st.current]=index; save(); render();
+  st.answers[st.current]=index;
+  if(mode==="hard"){ if(index!==q.answer){ st.failed=true; st.best=Math.max(st.best||0,st.current); } else if(st.answers.every(a=>a!==null)){ st.won=true; st.best=st.answers.length; } }
+  save(); render();
 }
 function moveQuestion(direction){
   if(!cur || !st || !mode) return;
   const n=cur.questions.length, old=st.current;
+  if(mode==="hard"){
+    if(direction<0 || st.won) return;
+    if(st.failed){ hardRetry(); return; }
+    if(st.answers[old]===null || old>=n-1) return;
+  }
   st.current=direction<0 ? Math.max(0,old-1) : (old+1)%n;
   if(st.current!==old){ save(); render(); }
 }
