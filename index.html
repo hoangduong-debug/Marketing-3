@@ -116,16 +116,23 @@ h1{margin:10px 0 0;font-size:32px;color:var(--navy);line-height:1.25}
 .review-hero{background:var(--navy);color:#fff;border-radius:22px;padding:22px;margin:18px 0}
 .review-hero h1{color:#fff;margin:5px 0;font-size:27px}
 .review-hero p{margin:0;color:#e2e8f0}
-.review-section{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:20px;margin:14px 0}
-.review-section h3{color:var(--navy);font-size:20px;margin:0 0 12px}
-.review-section h4{color:var(--navy);font-size:16px;margin:16px 0 6px}
-.review-section p{margin:7px 0;color:#334155}
-.review-section ul{margin:7px 0 0;padding-left:22px;color:#334155}
-.review-section li{margin:6px 0}
-.review-term{font-weight:800;color:var(--navy)}
-.review-callout{background:#eee4cd;border-left:4px solid var(--navy);padding:12px 15px;border-radius:8px;margin-top:12px;color:#24364b}
+.review-intro{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0;color:var(--muted);font-size:14px}
+.review-section{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:18px;margin:13px 0;box-shadow:0 3px 12px rgba(70,55,20,.035)}
+.review-heading{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.review-index{flex:0 0 38px;height:38px;border-radius:12px;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}
+.review-section h3{color:var(--navy);font-size:18px;line-height:1.35;margin:0}
+.review-summary{margin:0;color:#334155;font-size:15px;line-height:1.65}
+.review-details{margin-top:13px;border-top:1px solid var(--line);padding-top:11px}
+.review-details summary{cursor:pointer;color:var(--navy);font-weight:800;font-size:14px;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.review-details summary::-webkit-details-marker{display:none}
+.review-details summary:after{content:'＋';font-size:18px;font-weight:600}
+.review-details[open] summary:after{content:'−'}
+.review-points{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.review-point{background:#f2ead9;border:1px solid #e5d9c1;border-radius:13px;padding:11px 12px;color:#334155;font-size:14px;line-height:1.55}
+.review-point:before{content:'•';color:var(--navy);font-weight:900;margin-right:7px}
+.review-callout{background:#eee4cd;border-left:4px solid var(--navy);padding:13px 15px;border-radius:8px;margin-top:16px;color:#24364b;font-size:14px}
 .review-topline{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-@media(max-width:640px){.review-section{padding:16px}.review-hero{padding:18px}}
+@media(max-width:640px){.review-section{padding:15px}.review-hero{padding:18px}.review-points{grid-template-columns:1fr}.review-section h3{font-size:17px}}
 
 @media(max-width:640px){.home,.pick{padding:22px 16px 6px}.pick{padding-bottom:20px}h1{font-size:27px}.lesson{gap:13px;padding:18px 0}.icon{flex-basis:50px;height:50px}.info b{font-size:17px}.info small{font-size:14px}.card{padding:19px}.q{font-size:19px}.grid{grid-template-columns:repeat(5,1fr)}.top h2{font-size:15px}.modes{grid-template-columns:1fr}}
 </style>
@@ -276,11 +283,25 @@ function renderReview(){
   $("modeView").hidden=true; $("quiz").hidden=true; $("result").hidden=true; $("reviewMode").hidden=false;
   $("reviewTitle").textContent=cur.title; $("reviewSubtitle").textContent=data.subtitle;
   const root=$("reviewContent"); root.innerHTML="";
-  data.sections.forEach(([heading,body,items])=>{
-    const sec=el("section","review-section"); sec.append(el("h3","",heading),el("p","",body));
-    const ul=el("ul",""); items.forEach(item=>ul.append(el("li","",item))); sec.append(ul); root.append(sec);
+  const intro=el("div","review-intro");
+  intro.append(el("span","",`${data.sections.length} learning sections · English study notes`));
+  intro.append(el("span","", "Read the key idea first, then expand the details."));
+  root.append(intro);
+  data.sections.forEach(([heading,body,items],index)=>{
+    const sec=el("section","review-section");
+    const head=el("div","review-heading");
+    head.append(el("span","review-index",String(index+1).padStart(2,"0")),el("h3","",heading));
+    sec.append(head,el("p","review-summary",body));
+    const details=document.createElement("details"); details.className="review-details";
+    if(index===0) details.open=true;
+    const summary=document.createElement("summary"); summary.textContent=`Key points to remember (${items.length})`;
+    const points=el("div","review-points");
+    items.forEach(item=>points.append(el("div","review-point",item)));
+    details.append(summary,points); sec.append(details); root.append(sec);
   });
-  const note=el("div","review-callout"); note.textContent="Study tip: learn the key definition, understand how the framework works, and practise applying it to a short business example."; root.append(note);
+  const note=el("div","review-callout");
+  note.textContent="Study tip: remember the key idea first. Expand the key points when you need definitions, distinctions or examples. Then test your understanding in Practice mode.";
+  root.append(note);
   window.scrollTo(0,0);
 }
 function leaveReview(){ $("reviewMode").hidden=true; showPicker(); window.scrollTo(0,0); }
